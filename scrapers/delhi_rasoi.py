@@ -885,6 +885,22 @@ if __name__ == "__main__":
     import json
 
     result = fetch()
+    soup = BeautifulSoup(response.content, "html.parser")
+
+    print(f"Status: {response.status_code}")
+    print(f"Final URL: {response.url}")
+    print(f"Content-Type: {response.headers.get('Content-Type')}")
+    print(f"Content length: {len(response.content)}")
+    print(f"Encoding: {response.encoding}")
+    print(f"Page title: {soup.title}")
+    print(f"Redirects: {[r.url for r in response.history]}")
+
+    print(f"article.day-card: {len(soup.select('article.day-card'))}")
+    print(f".day-card: {len(soup.select('.day-card'))}")
+    print(f".dish-item: {len(soup.select('.dish-item'))}")
+
+    if not soup.select("article.day-card"):
+        print(response.text[:3000])
 
     print()
 
