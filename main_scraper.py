@@ -3,6 +3,8 @@ from __future__ import annotations
 import importlib
 import json
 import pkgutil
+import time
+
 
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +15,8 @@ import scrapers
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_FILE = BASE_DIR / "site" / "data" / "lunch.json"
-
+MAX_ATTEMPTS = 3
+RETRY_DELAYS = [15, 45]
 
 #
 # Ravintoloiden näyttöjärjestys.
@@ -26,7 +29,72 @@ RESTAURANT_ORDER = [
     "Factory Ainoa",
 ]
 
+def validate_restaurant(restaurant: dict) -> None:
 
+    if not isinstance(restaurant, dict):
+        raise TypeError("Scraper must return a dict")
+
+    if not restaurant.get("name"):
+        raise ValueError("Restaurant name is missing")
+
+    days = restaurant.get("days")
+
+    if not isinstance(days, dict) or not days:
+        raise ValueError("Lunch days are missing")
+
+    if any(
+        not isinstance(meals, list)
+        for meals in days.values()
+    ):
+        raise ValueError("Invalid meal list")
+
+    meal_count = sum(
+        len(meals)
+        for meals in days.values()
+    )
+
+    if meal_count == 0:
+        raise ValueError("No meals found")
+
+    print(f"  Validation OK: {meal_count} meals")
+
+
+
+
+
+def fetch_with_retry(module_name, fetch_function):
+
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+
+        try:
+            print(
+                f"  Attempt {attempt}/{MAX_ATTEMPTS}: "
+                f"{module_name}"
+            )
+
+            restaurant = fetch_function()
+
+            validate_restaurant(restaurant)
+
+            return restaurant
+
+        except Exception as exc:
+
+            print(
+                f"  WARNING: Attempt "
+                f"{attempt}/{MAX_ATTEMPTS} failed: "
+                f"{type(exc).__name__}: {exc}"
+            )
+
+            if attempt == MAX_ATTEMPTS:
+                raise
+
+            delay = RETRY_DELAYS[attempt - 1]
+
+            print(f"  Retrying in {delay} seconds...")
+
+            time.sleep(delay)
+            
 def discover_scrapers():
     found = []
     failed_imports = []
@@ -137,9 +205,9 @@ def main():
             print(
                 f"Running {module_name}..."
             )
-
-            restaurant = (
-                fetch_function()
+            restaurant = fetch_with_retry(
+                module_name,
+                fetch_function
             )
 
             if not isinstance(
