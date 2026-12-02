@@ -1,0 +1,163 @@
+/* JOULU */
+
+:root[data-theme="christmas"] {
+    --page-bg: #f3eee6;
+    --accent: #286044;
+    --accent-dark: #19432e;
+    --accent-soft: #e3eee5;
+    --secondary: #a52e38;
+
+    --warm: #c69b45;
+    --warm-soft: #fff3da;
+    --warm-dark: #805711;
+
+    --border: #ded8cb;
+    --shadow: 0 4px 16px #40301b14;
+
+    --theme-top: #fffaf3;
+}
+
+[data-theme="christmas"] header h1::after {
+    content: " 🎄";
+}
+
+[data-theme="christmas"] .restaurant-card {
+    border-top-color: #a52e38;
+}
+
+[data-theme="christmas"] header::after {
+    content: "";
+    display: block;
+    height: 4px;
+    margin-top: 20px;
+    border-radius: 4px;
+
+    background: repeating-linear-gradient(
+        90deg,
+        #286044 0 30px,
+        #c69b45 30px 60px,
+        #a52e38 60px 90px
+    );
+}
+
+
+/* TALVI */
+
+:root[data-theme="winter"] {
+    --page-bg: #e9f1f8;
+    --accent: #427aa1;
+    --accent-dark: #294e70;
+    --accent-soft: #e0edf7;
+    --secondary: #406b88;
+
+    --warm-soft: #e9f4fc;
+    --warm-dark: #315979;
+
+    --border: #d3e2ef;
+    --theme-top: #f7fbff;
+}
+
+[data-theme="winter"] header h1::after {
+    content: " ❄️";
+}
+
+
+/* KEVÄT */
+
+:root[data-theme="spring"] {
+    --page-bg: #edf4e7;
+    --accent: #658c46;
+    --accent-dark: #41652c;
+    --accent-soft: #e4efd7;
+    --secondary: #567b40;
+
+    --warm-soft: #fff4d6;
+    --warm-dark: #896219;
+
+    --border: #dce7d2;
+    --theme-top: #fbfdf5;
+}
+
+[data-theme="spring"] header h1::after {
+    content: " 🌱";
+}
+
+
+/* KESÄ */
+
+:root[data-theme="summer"] {
+    --page-bg: #fcf4df;
+    --accent: #32857c;
+    --accent-dark: #21665e;
+    --accent-soft: #e1f3eb;
+    --secondary: #38796c;
+
+    --warm-soft: #ffedc5;
+    --warm-dark: #92601b;
+
+    --border: #e9dec6;
+    --theme-top: #fffdf4;
+}
+
+[data-theme="summer"] header h1::after {
+    content: " ☀️";
+}
+
+
+/* SYKSY */
+
+:root[data-theme="autumn"] {
+    --page-bg: #f5ebe1;
+    --accent: #a46136;
+    --accent-dark: #784529;
+    --accent-soft: #f2e3d3;
+    --secondary: #93613c;
+
+    --warm-soft: #fce4c7;
+    --warm-dark: #874b1e;
+
+    --border: #e7d6c6;
+    --theme-top: #fff9f2;
+}
+
+[data-theme="autumn"] header h1::after {
+    content: " 🍂";
+}
+
+
+/* KAIKILLE TEEMOILLE YHTEISET MUUTOKSET */
+
+:root[data-theme]:not([data-theme="default"]) body {
+    background: linear-gradient(
+        180deg,
+        var(--theme-top) 0,
+        var(--page-bg) 350px
+    );
+}
+
+:root[data-theme]:not([data-theme="default"])
+.restaurant-card:hover {
+    border-color: var(--accent);
+}
+
+:root[data-theme]:not([data-theme="default"])
+.diet-tag {
+    border-color: var(--border);
+}
+
+:root[data-theme]:not([data-theme="default"])
+.restaurant-price {
+    border-color: var(--border);
+}
+
+:root[data-theme]:not([data-theme="default"])
+.restaurant-footer,
+:root[data-theme]:not([data-theme="default"])
+.restaurant-prices {
+    background: var(--theme-top);
+}
+
+:root[data-theme]:not([data-theme="default"])
+.meal:hover {
+    background: var(--theme-top);
+}
