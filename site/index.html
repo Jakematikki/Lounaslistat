@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="fi">
+
 <head>
     <meta charset="utf-8">
 
@@ -14,28 +15,64 @@
         name="description"
         content="Päivän lounaslistat useista ravintoloista."
     >
+
     <script src="./theme.js"></script>
 
     <link rel="stylesheet" href="./style.css">
     <link rel="stylesheet" href="./themes.css">
-    
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png">
-    <link rel="icon" href="./favicon.ico?v=2" type="image/x-icon">
+    <link rel="stylesheet" href="./weather.css">
+
+    <link rel="icon"
+          type="image/png"
+          sizes="32x32"
+          href="./favicon-32x32.png">
+
+    <link rel="icon"
+          type="image/png"
+          sizes="16x16"
+          href="./favicon-16x16.png">
+
+    <link rel="icon"
+          href="./favicon.ico?v=2"
+          type="image/x-icon">
+
 </head>
 
 <body>
 
     <header>
+
         <h1>Päivän lounaat</h1>
 
         <p id="updated">
             Ladataan lounaslistoja...
         </p>
+
+        <div id="weather"
+             class="weather-widget"
+             hidden>
+
+            <div class="weather-title">
+                Tapiolan lounassää
+            </div>
+
+            <div id="weather-forecast"
+                 class="weather-forecast">
+            </div>
+
+            <a class="weather-source"
+               href="https://open-meteo.com/"
+               target="_blank"
+               rel="noopener noreferrer">
+                Open-Meteo
+            </a>
+
+        </div>
+
     </header>
 
-
     <main>
+
         <div
             id="restaurants"
             class="restaurant-grid"
@@ -44,13 +81,11 @@
                 Ladataan lounaslistoja...
             </div>
         </div>
+
     </main>
 
-
-    <script
-        src="./app.js"
-        defer
-    ></script>
+    <script src="./app.js" defer></script>
+    <script src="./weather.js" defer></script>
 
 </body>
 </html>
