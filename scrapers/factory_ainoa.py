@@ -21,33 +21,34 @@ SOURCE_URL = URL
 
 WEEKDAYS = {
     "maanantai": "monday",
+    "maanantain": "monday",
     "tiistai": "tuesday",
+    "tiistain": "tuesday",
     "keskiviikko": "wednesday",
+    "keskiviikon": "wednesday",
     "torstai": "thursday",
+    "torstain": "thursday",
     "perjantai": "friday",
+    "perjantain": "friday",
 }
 
+EXPECTED_DAYS = tuple(dict.fromkeys(WEEKDAYS.values()))
 
-#
-# Esimerkiksi:
-#
-#   Maanantai 23.11.2026
-#
+
+# Tavalliset päiväotsikot ja teemalounaat, esimerkiksi:
+# Maanantai 7.12.2026
+# Keskiviikon joululounas 9.12.2026
 DAY_RE = re.compile(
-    r"^(maanantai|tiistai|keskiviikko|torstai|perjantai)"
+    r"^(maanantain?|tiistain?|keskiviikko|keskiviikon|"
+    r"torstain?|perjantain?)"
     r"\s+"
+    r"(?:.*?\s+)?"
     r"(\d{1,2}\.\d{1,2}\.\d{4})$",
     re.IGNORECASE,
 )
 
 
-#
-# Factory käyttää merkintöjä esimerkiksi:
-#
-#   (L+G)
-#   (VE+G+VS)
-#   (VL+VS)
-#
+# Factory käyttää merkintöjä esimerkiksi (L+G), (VE+G+VS), (VL+VS).
 DIET_GROUP_RE = re.compile(
     r"\("
     r"(?P<tags>"
@@ -67,617 +68,226 @@ PRICE_RE = re.compile(
 )
 
 
-def normalize_line(
-    value: str
-) -> str:
-    """
-    Poistaa ylimääräiset välilyönnit.
-    """
-
-    return re.sub(
-        r"\s+",
-        " ",
-        value
-    ).strip()
+def normalize_line(value: str) -> str:
+    """Poistaa ylimääräiset välilyönnit."""
+    return re.sub(r"\s+", " ", value).strip()
 
 
-def html_to_lines(
-    html: str
-) -> list[str]:
-    """
-    Muuttaa HTML:n siisteiksi tekstiriveiksi.
-    """
-
-    soup = BeautifulSoup(
-        html,
-        "html.parser"
-    )
-
-    text = soup.get_text(
-        "\n",
-        strip=True
-    )
-
+def html_to_lines(html: str) -> list[str]:
+    """Muuttaa HTML:n siisteiksi tekstiriveiksi."""
+    soup = BeautifulSoup(html, "html.parser")
+    text = soup.get_text("\n", strip=True)
     lines = []
 
     for raw_line in text.splitlines():
-
-        line = normalize_line(
-            raw_line
-        )
-
+        line = normalize_line(raw_line)
         if line:
-            lines.append(
-                line
-            )
+            lines.append(line)
 
     return lines
 
 
-def calculate_diet_tags(
-    groups: list[set[str]]
-) -> list[str]:
+def calculate_diet_tags(groups: list[set[str]]) -> list[str]:
+    """Laskee koko annosriville pätevät ruokavaliomerkinnät.
+
+    G = gluteeniton, VE = vegaaninen, M = maidoton,
+    L = laktoositon, VL = vähälaktoosinen,
+    VS = sisältää valkosipulia.
     """
-    Laskee koko annosriville turvallisesti pätevät merkinnät.
-
-    Esimerkkejä:
-
-        (L+G) + (VE+G)
-            -> L, G
-
-        (M+G+VS) + (VE+G)
-            -> M, G, VS
-
-        (VL+VS) + (L+G)
-            -> VL, VS
-
-    Merkintöjen merkitys:
-
-        G   = gluteeniton
-        VE  = vegaaninen
-        M   = maidoton
-        L   = laktoositon
-        VL  = vähälaktoosinen
-        VS  = sisältää valkosipulia
-    """
-
     if not groups:
         return []
 
-    #
-    # Jos rivillä on vain yksi merkintäryhmä,
-    # voidaan käyttää sitä sellaisenaan.
-    #
     if len(groups) == 1:
-        preferred_order = [
-            "VE",
-            "M",
-            "L",
-            "VL",
-            "G",
-            "VS",
-        ]
-
-        return [
-            tag
-            for tag in preferred_order
-            if tag in groups[0]
-        ]
+        preferred_order = ["VE", "M", "L", "VL", "G", "VS"]
+        return [tag for tag in preferred_order if tag in groups[0]]
 
     result = []
 
-
-    #
-    # Vegaaninen vain jos kaikki annoksen osat
-    # ovat vegaanisia.
-    #
-    if all(
-        "VE" in group
-        for group in groups
-    ):
+    if all("VE" in group for group in groups):
         result.append("VE")
-
-
-    #
-    # Maidoton:
-    #
-    # VE on luonnollisesti myös maidoton.
-    #
-    elif all(
-        bool(
-            group
-            & {
-                "M",
-                "VE",
-            }
-        )
-        for group in groups
-    ):
+    elif all(bool(group & {"M", "VE"}) for group in groups):
         result.append("M")
-
-
-    #
-    # Laktoositon:
-    #
-    # M ja VE ovat myös laktoosittomia.
-    #
-    elif all(
-        bool(
-            group
-            & {
-                "L",
-                "M",
-                "VE",
-            }
-        )
-        for group in groups
-    ):
+    elif all(bool(group & {"L", "M", "VE"}) for group in groups):
         result.append("L")
-
-
-    #
-    # Vähälaktoosinen:
-    #
-    # L, M ja VE täyttävät myös VL-vaatimuksen.
-    #
-    elif all(
-        bool(
-            group
-            & {
-                "VL",
-                "L",
-                "M",
-                "VE",
-            }
-        )
-        for group in groups
-    ):
+    elif all(bool(group & {"VL", "L", "M", "VE"}) for group in groups):
         result.append("VL")
 
-
-    #
-    # Gluteeniton vain jos kaikki annoksen osat
-    # on merkitty gluteenittomiksi.
-    #
-    if all(
-        "G" in group
-        for group in groups
-    ):
+    # Gluteeniton vain, jos kaikki merkintäryhmät ovat gluteenittomia.
+    if all("G" in group for group in groups):
         result.append("G")
 
-
-    #
-    # VS tarkoittaa "sisältää valkosipulia".
-    #
-    # Tähän riittää, että yksikin annoksen osa
-    # sisältää valkosipulia.
-    #
-    if any(
-        "VS" in group
-        for group in groups
-    ):
+    # Valkosipulia sisältävä, jos yksikin merkintäryhmä sisältää VS:n.
+    if any("VS" in group for group in groups):
         result.append("VS")
-
 
     return result
 
 
-def parse_meal(
-    line: str
-) -> dict:
-    """
-    Parsii Factoryn ruokarivin.
-
-    Esimerkiksi:
-
-        Paahdettua lohta ... (L+G)
-        yrttiperunat (VE+G)
-
-    muuttuu muotoon:
-
-        {
-            "name":
-                "Paahdettua lohta ... yrttiperunat",
-
-            "diet": [
-                "L",
-                "G"
-            ]
-        }
-    """
-
-    matches = list(
-        DIET_GROUP_RE.finditer(
-            line
-        )
-    )
+def parse_meal(line: str) -> dict:
+    """Erottaa ruokavaliomerkinnät annoksen nimestä."""
+    matches = list(DIET_GROUP_RE.finditer(line))
 
     if not matches:
-
-        return {
-            "name": line,
-            "diet": [],
-        }
-
+        return {"name": line, "diet": []}
 
     groups = []
 
     for match in matches:
-
         tags = {
             tag.strip().upper()
-            for tag
-            in match
-            .group("tags")
-            .split("+")
+            for tag in match.group("tags").split("+")
         }
+        groups.append(tags)
 
-        groups.append(
-            tags
-        )
-
-
-    #
-    # Poistetaan itse (L+G), (VE+G) jne.
-    # näkyvästä ruoan nimestä.
-    #
-    name = DIET_GROUP_RE.sub(
-        "",
-        line
-    )
-
-    name = normalize_line(
-        name
-    )
-
+    name = normalize_line(DIET_GROUP_RE.sub("", line))
 
     return {
         "name": name,
-        "diet": calculate_diet_tags(
-            groups
-        ),
+        "diet": calculate_diet_tags(groups),
     }
 
-def parse_price(
-    lines: list[str]
-) -> list[dict]:
-    """
-    Etsii varsinaisen lounasbuffetin hinnan.
 
-    Esimerkiksi sivulla:
-
-        Lounasbuffet 13,70€
-    """
-
+def parse_price(lines: list[str]) -> list[dict]:
+    """Etsii varsinaisen lounasbuffetin hinnan."""
     for line in lines:
-
-        match = PRICE_RE.search(
-            line
-        )
-
+        match = PRICE_RE.search(line)
         if not match:
             continue
 
-        price = (
-            match
-            .group("price")
-            .replace(".", ",")
-        )
-
-        return [
-            {
-                "label": "Lounasbuffet",
-                "price": f"{price} €",
-            }
-        ]
+        price = match.group("price").replace(".", ",")
+        return [{"label": "Lounasbuffet", "price": f"{price} €"}]
 
     return []
 
 
-def parse_menu(
-    lines: list[str]
-) -> dict:
-    """
-    Parsii suomenkielisen maanantai-perjantai-listan.
-    """
-
+def parse_menu(lines: list[str]) -> dict:
+    """Parsii suomenkielisen maanantai-perjantai-listan."""
     start_index = None
 
-    for index, line in enumerate(
-        lines
-    ):
-
-        match = DAY_RE.match(
-            line
-        )
-
+    for index, line in enumerate(lines):
+        match = DAY_RE.match(line)
         if not match:
             continue
 
-        if (
-            match
-            .group(1)
-            .lower()
-            == "maanantai"
-        ):
-
+        # Tunnistetaan myös maanantain teemalounaat.
+        if WEEKDAYS[match.group(1).lower()] == "monday":
             start_index = index
             break
 
-
     if start_index is None:
-
         raise ValueError(
-            "Factory Ainoa: "
-            "Monday lunch heading was not found"
+            "Factory Ainoa: Monday lunch heading was not found"
         )
-
 
     days = {}
-
     dates = {}
-
     current_day = None
 
-
-    for line in lines[
-        start_index:
-    ]:
-
-        #
-        # Suomenkielisen listan jälkeen sivulla alkaa
-        # englanninkielinen versio.
-        #
-        if re.match(
-            r"^Monday\s+\d",
-            line,
-            re.IGNORECASE
-        ):
+    for line in lines[start_index:]:
+        # Suomenkielisen listan jälkeen alkaa englanninkielinen versio.
+        if re.match(r"^Monday\s+\d", line, re.IGNORECASE):
             break
 
-
-        #
-        # Toinen hyvä lopetuskohta on allergeeniteksti.
-        #
-        if line.lower().startswith(
-            "henkilökuntamme auttaa"
-        ):
+        if line.lower().startswith("henkilökuntamme auttaa"):
             break
 
-
-        day_match = DAY_RE.match(
-            line
-        )
-
+        day_match = DAY_RE.match(line)
         if day_match:
+            finnish_day = day_match.group(1).lower()
+            current_day = WEEKDAYS[finnish_day]
+            date_string = day_match.group(2)
 
-            finnish_day = (
-                day_match
-                .group(1)
-                .lower()
-            )
-
-            current_day = (
-                WEEKDAYS[
-                    finnish_day
-                ]
-            )
-
-            date_string = (
-                day_match
-                .group(2)
-            )
-
-            days[
-                current_day
-            ] = []
-
-            dates[
-                current_day
-            ] = date_string
-
+            days[current_day] = []
+            dates[current_day] = date_string
             continue
-
 
         if current_day is None:
             continue
 
+        days[current_day].append(parse_meal(line))
 
-        meal = parse_meal(
-            line
-        )
-
-        days[
-            current_day
-        ].append(
-            meal
-        )
-
-
-    if not days:
-
+    # Vajaata viikkolistaa ei hyväksytä onnistuneeksi hauksi.
+    missing_days = [day for day in EXPECTED_DAYS if day not in days]
+    if missing_days:
         raise ValueError(
-            "Factory Ainoa: "
-            "no lunch days were found"
+            "Factory Ainoa: missing weekdays: " + ", ".join(missing_days)
         )
 
+    # Tyhjää päivää ei hyväksytä. Jos ravintola on suljettu,
+    # lähteessä pitää olla tunnistettu päiväotsikko ja sulkemistieto.
+    empty_days = [day for day in EXPECTED_DAYS if not days[day]]
+    if empty_days:
+        raise ValueError(
+            "Factory Ainoa: no meals or closure information for: "
+            + ", ".join(empty_days)
+        )
 
-    return {
-        "days": days,
-        "dates": dates,
-    }
+    return {"days": days, "dates": dates}
 
 
-def create_week_label(
-    dates: dict
-) -> str | None:
-    """
-    Luo esimerkiksi:
-
-        VIIKKO 48 | 23.-27.11.2026
-    """
-
+def create_week_label(dates: dict) -> str | None:
+    """Luo esimerkiksi VIIKKO 50 | 7.-11.12.2026."""
     if not dates:
         return None
 
-
     parsed_dates = []
-
     for value in dates.values():
-
         try:
-
-            parsed_dates.append(
-                datetime.strptime(
-                    value,
-                    "%d.%m.%Y"
-                )
-            )
-
+            parsed_dates.append(datetime.strptime(value, "%d.%m.%Y"))
         except ValueError:
             continue
-
 
     if not parsed_dates:
         return None
 
-
     parsed_dates.sort()
-
     first = parsed_dates[0]
     last = parsed_dates[-1]
+    week_number = first.isocalendar().week
 
-    week_number = (
-        first
-        .isocalendar()
-        .week
-    )
-
-
-    #
-    # Jos alku- ja loppupäivä ovat samassa kuussa.
-    #
-    if (
-        first.month == last.month
-        and first.year == last.year
-    ):
-
-        date_range = (
-            f"{first.day}.-"
-            f"{last.day}."
-            f"{last.month}."
-            f"{last.year}"
-        )
-
+    if first.month == last.month and first.year == last.year:
+        date_range = f"{first.day}.-{last.day}.{last.month}.{last.year}"
     else:
-
         date_range = (
-            f"{first.day}."
-            f"{first.month}."
-            f"{first.year}"
-            " - "
-            f"{last.day}."
-            f"{last.month}."
-            f"{last.year}"
+            f"{first.day}.{first.month}.{first.year} - "
+            f"{last.day}.{last.month}.{last.year}"
         )
 
-
-    return (
-        f"VIIKKO {week_number} | "
-        f"{date_range}"
-    )
+    return f"VIIKKO {week_number} | {date_range}"
 
 
 def fetch() -> dict:
-    """
-    Main scraperin kutsuma julkinen funktio.
-    """
-
+    """Main scraperin kutsuma julkinen funktio."""
     session = create_session()
-
-    print(
-        "  Fetching Factory Ainoa HTML page..."
-    )
+    print("  Fetching Factory Ainoa HTML page...")
 
     response = get(
         session,
         URL,
-        headers={
-            "Accept": (
-                "text/html,"
-                "application/xhtml+xml"
-            )
-        }
+        headers={"Accept": "text/html,application/xhtml+xml"},
     )
 
-    lines = html_to_lines(
-        response.text
-    )
+    lines = html_to_lines(response.text)
+    menu = parse_menu(lines)
+    prices = parse_price(lines)
+    week = create_week_label(menu["dates"])
 
-
-    menu = parse_menu(
-        lines
-    )
-
-
-    prices = parse_price(
-        lines
-    )
-
-
-    week = create_week_label(
-        menu["dates"]
-    )
-
-
-    print(
-        "  Factory Ainoa HTML parsing succeeded"
-    )
-
+    print("  Factory Ainoa HTML parsing succeeded")
 
     return {
-        "name":
-            "Factory Ainoa",
-
-        "address":
-            "Länsituuli 5, 02100 Espoo",
-
-        "source":
-            SOURCE_URL,
-
-        "week":
-            week,
-
-        "source_updated":
-            response.headers.get(
-                "Last-Modified"
-            ),
-
-        "prices":
-            prices,
-
-        "days":
-            menu["days"],
+        "name": "Factory Ainoa",
+        "address": "Länsituuli 5, 02100 Espoo",
+        "source": SOURCE_URL,
+        "week": week,
+        "source_updated": response.headers.get("Last-Modified"),
+        "prices": prices,
+        "days": menu["days"],
     }
 
 
-#
-# Mahdollistaa scraperin testaamisen yksin:
-#
-# python -m scrapers.factory_ainoa
-#
 if __name__ == "__main__":
-
     import json
 
     result = fetch()
-
     print()
-
-    print(
-        json.dumps(
-            result,
-            ensure_ascii=False,
-            indent=2
-        )
-    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
