@@ -39,11 +39,11 @@ EXPECTED_DAYS = tuple(dict.fromkeys(WEEKDAYS.values()))
 # Maanantai 7.12.2026
 # Keskiviikon joululounas 9.12.2026
 DAY_RE = re.compile(
-    r"^(maanantain?|tiistain?|keskiviikko|keskiviikon|"
+    r"^[^\w]*(maanantain?|tiistain?|keskiviikko|keskiviikon|"
     r"torstain?|perjantain?)"
     r"\s+"
     r"(?:.*?\s+)?"
-    r"(\d{1,2}\.\d{1,2}\.\d{4})$",
+    r"(\d{1,2}\.\d{1,2}\.\d{4})[^\w]*$",
     re.IGNORECASE,
 )
 
@@ -76,6 +76,13 @@ def normalize_line(value: str) -> str:
 def html_to_lines(html: str) -> list[str]:
     """Muuttaa HTML:n siisteiksi tekstiriveiksi."""
     soup = BeautifulSoup(html, "html.parser")
+    # Päiväotsikko voi sisältää erillisiä span- tai strong-elementtejä.
+    # Yhdistetään vain tunnistetut päiväotsikot, ei ruokalistarivejä.
+    for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
+        heading_text = normalize_line(heading.get_text(" ", strip=True))
+        if DAY_RE.fullmatch(heading_text):
+            heading.string = heading_text
+
     text = soup.get_text("\n", strip=True)
     lines = []
 
