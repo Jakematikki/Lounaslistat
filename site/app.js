@@ -141,40 +141,61 @@ function isMenuCurrent(
     selectedDay,
     today
 ) {
-    // Uusi Python-scraper antaa validoidun viikon maanantain.
-    // Pelkkää nykyistä viikkonumeroa ei enää hyväksytä näyttöön.
-    if (
-        restaurant.status !== "available" ||
-        restaurant.menu_week_start !== getDateForWeekday(today, "monday")
-    ) {
+    if (restaurant.status !== "available") {
         return false;
     }
 
-    const weekLabel = String(
-        restaurant.week ?? ""
-    );
+    const menuType = restaurant.menu_type ?? "weekly";
+
+    if (!["weekly", "alternating", "recurring"].includes(menuType)) {
+        return false;
+    }
+
+    const monday = getDateForWeekday(today, "monday");
+
+    // Toistuvan listan on oltava haettu tämän viikon aikana.
+    // Tarkistusaika ei tarkoita lähteen ilmoittamaa voimassaoloaikaa.
+    if (menuType === "recurring") {
+        const checkedDate = getHelsinkiDate(
+            restaurant.menu_checked_at
+        );
+
+        if (
+            !sameWeek(getIsoWeek(checkedDate), currentWeek) ||
+            checkedDate > today
+        ) {
+            return false;
+        }
+    }
+
+    const undatedRecurring =
+        menuType === "recurring" &&
+        restaurant.menu_week_start === null;
+
+    // Päivätyt ja vuorottelevat listat tarvitsevat validoidun viikon.
+    if (!undatedRecurring &&
+        restaurant.menu_week_start !== monday) {
+        return false;
+    }
+
+    const weekLabel = String(restaurant.week ?? "");
 
     const match = weekLabel.match(
         /\bVIIKKO\s+(\d{1,2})\b/i
     );
 
-    if (!match) {
-        console.warn(
-            `${restaurant.name}: Menu week is missing`
-        );
-
+    // Päiväämättömän toistuvan listan ei tarvitse ilmoittaa viikkoa.
+    // Jos viikko on ilmoitettu, sen on edelleen täsmättävä.
+    if (!match && (menuType !== "recurring" || weekLabel.trim())) {
         return false;
     }
 
-    const menuWeek = Number(match[1]);
-
-    if (menuWeek !== currentWeek.week) {
+    if (match && Number(match[1]) !== currentWeek.week) {
         console.warn(
             `${restaurant.name}: ` +
-            `Menu week ${menuWeek}, ` +
+            `Menu week ${match[1]}, ` +
             `current week ${currentWeek.week}`
         );
-
         return false;
     }
 
@@ -318,10 +339,35 @@ function createRestaurantCard(
         )
     );
 
-    const weekLabel =
-        menuIsCurrent && restaurant.week
-            ? restaurant.week
-            : `VIIKKO ${currentWeek.week}`;
+    const isRecurring =
+        restaurant.menu_type === "recurring";
+
+    let weekLabel;
+
+    if (isRecurring && (!menuIsCurrent || !restaurant.menu_week_start)) {
+
+        weekLabel = "Toistuva lounaslista";
+
+        if (menuIsCurrent) {
+            const checked = new Date(restaurant.menu_checked_at);
+
+            if (!Number.isNaN(checked.getTime())) {
+                const checkedDate = new Intl.DateTimeFormat("fi-FI", {
+                    timeZone: TIMEZONE,
+                    dateStyle: "short",
+                }).format(checked);
+
+                weekLabel += ` · Tarkistettu ${checkedDate}`;
+            }
+        }
+
+    } else {
+
+        weekLabel =
+            menuIsCurrent && restaurant.week
+                ? restaurant.week
+                : `VIIKKO ${currentWeek.week}`;
+    }
 
     meta.appendChild(
         createElement(
@@ -753,4 +799,5 @@ document.addEventListener(
     "DOMContentLoaded",
     loadLunchMenus
 );
+
 
