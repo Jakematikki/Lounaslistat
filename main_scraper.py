@@ -46,16 +46,44 @@ def validate_restaurant(restaurant: dict, today=None) -> None:
     if not meal_count:
         raise ValueError("No meals found")
 
-    restaurant["menu_week_start"] = validate_menu_week(restaurant, today)
+    menu_type = restaurant.get("menu_type", "weekly")
+    if menu_type not in {"weekly", "alternating", "recurring"}:
+        raise ValueError(f"Unknown menu type: {menu_type!r}")
+
+    checked_at = datetime.now(TIMEZONE)
+    restaurant["menu_type"] = menu_type
+    restaurant["menu_week_start"] = validate_menu_week(
+        restaurant,
+        today or checked_at.date(),
+        allow_undated=(menu_type == "recurring"),
+    )
+    restaurant["menu_checked_at"] = checked_at.isoformat(timespec="seconds")
     restaurant["status"] = "available"
-    print(f"  Validation OK: {meal_count} meals, week starting {restaurant['menu_week_start']}")
+
+    if restaurant["menu_week_start"] is None:
+        print(f"  Validation OK: {meal_count} meals, recurring undated menu")
+    else:
+        print(
+            f"  Validation OK: {meal_count} meals, "
+            f"week starting {restaurant['menu_week_start']}"
+        )
 
 
-def fetch_with_retry(module_name, fetch_function, today=None):
+def fetch_with_retry(module_name, fetch_function, today=None, metadata=None):
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             print(f"  Attempt {attempt}/{MAX_ATTEMPTS}: {module_name}")
-            restaurant = fetch_function()
+            result = fetch_function()
+            if not isinstance(result, dict):
+                raise TypeError("Scraper must return a dict")
+
+            # Listatyyppi on tiedettävä ennen validointia.
+            restaurant = {
+                **get_restaurant_metadata(module_name),
+                **(metadata or {}),
+                **result,
+            }
+
             validate_restaurant(restaurant, today)
             return restaurant
 
@@ -108,9 +136,11 @@ def discover_scrapers():
 def unavailable_restaurant(module_name, metadata=None, status="unavailable"):
     """Palauta ravintolakortti, mutta älä julkaise vanhoja ruokia tai hintoja."""
     return {
-        **(metadata or get_restaurant_metadata(module_name)),
+        **get_restaurant_metadata(module_name),
+        **(metadata or {}),
         "status": status,
         "menu_week_start": None,
+        "menu_checked_at": None,
         "week": None,
         "prices": [],
         "day_info": {},
@@ -143,8 +173,10 @@ def main():
     for module_name, fetch_function, metadata in scraper_modules:
         print(f"Running {module_name}...")
         try:
-            restaurant = fetch_with_retry(module_name, fetch_function, today)
-            restaurants.append({**metadata, **restaurant})
+            restaurant = fetch_with_retry(
+                module_name, fetch_function, today, metadata
+            )
+            restaurants.append(restaurant)
             print(f"OK: {restaurant['name']}")
 
         except Exception as exc:
@@ -206,3 +238,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
