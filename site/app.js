@@ -141,6 +141,15 @@ function isMenuCurrent(
     selectedDay,
     today
 ) {
+    // Uusi Python-scraper antaa validoidun viikon maanantain.
+    // Pelkkää nykyistä viikkonumeroa ei enää hyväksytä näyttöön.
+    if (
+        restaurant.status !== "available" ||
+        restaurant.menu_week_start !== getDateForWeekday(today, "monday")
+    ) {
+        return false;
+    }
+
     const weekLabel = String(
         restaurant.week ?? ""
     );
@@ -398,7 +407,11 @@ function createRestaurantCard(
             createElement(
                 "div",
                 "meal",
-                "Tämän viikon lounaslistaa ei ole saatavilla."
+                restaurant.status === "unverified"
+                    ? "Lounaslistan voimassaoloa ei voitu vahvistaa."
+                    : restaurant.status === "stale"
+                        ? "Tämän viikon lounaslistaa ei ole saatavilla."
+                        : "Tämän viikon lounaslistaa ei voitu hakea."
             )
         );
 
@@ -646,6 +659,11 @@ async function loadLunchMenus() {
                     ? `${dayName} · Viimeisin päivitys ${generated} · Tämän viikon päivitys puuttuu`
                     : `${dayName} · Tämän viikon päivitys puuttuu`;
 
+            } else if (data.summary?.available === 0) {
+
+                updated.textContent =
+                    `${dayName} · Lounaslistojen päivitys ei onnistunut`;
+
             } else {
 
                 updated.textContent = generated
@@ -735,3 +753,4 @@ document.addEventListener(
     "DOMContentLoaded",
     loadLunchMenus
 );
+
