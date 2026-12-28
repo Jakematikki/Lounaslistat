@@ -6,6 +6,8 @@ import requests
 
 from bs4 import BeautifulSoup
 
+from common.menu_validation import MenuUnavailableError, validate_menu_week
+
 from common.http_client import (
     create_session,
     get,
@@ -472,6 +474,7 @@ def fetch_from_api(
         lines
     )
 
+    validate_menu_week(menu)
 
     return (
         menu,
@@ -512,6 +515,8 @@ def fetch_from_page(
     menu = extract_menu(
         lines
     )
+
+    validate_menu_week(menu)
 
     return (
         menu,
@@ -583,6 +588,13 @@ def fetch() -> dict:
             ValueError
         ) as page_error:
 
+            # Säilytetään lähteen voimassaolovirheen tyyppi main scraperille.
+            if isinstance(page_error, MenuUnavailableError):
+                raise page_error from api_error
+
+            if isinstance(api_error, MenuUnavailableError):
+                raise type(api_error)(str(api_error)) from page_error
+
             raise RuntimeError(
 
                 "Tapiolan Keilahalli failed "
@@ -643,3 +655,4 @@ if __name__ == "__main__":
             indent=2
         )
     )
+
