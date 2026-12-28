@@ -78,18 +78,27 @@ def verify_date_range(text: str, today: date) -> tuple[date, date] | None:
     return start, end
 
 
-def validate_menu_week(restaurant: dict, today: date | None = None) -> str:
-    """Palauta validoidun ISO-viikon maanantai muodossa YYYY-MM-DD."""
+def validate_menu_week(
+    restaurant: dict,
+    today: date | None = None,
+    *,
+    allow_undated: bool = False,
+) -> str | None:
+    """Palauta validoidun ISO-viikon maanantai tai None toistuvalle listalle.
+
+    Päiväämättömän listan salliminen ei ohita lähteen mahdollisia
+    viikkonumeroita tai päivämääriä.
+    """
 
     today = today or today_in_finland()
     week = today.isocalendar().week
     label = str(restaurant.get("week") or "")
     match = WEEK_RE.search(label)
 
-    if not match:
+    if not match and (not allow_undated or label.strip()):
         raise UnverifiedMenuError(f"Cannot determine menu week: {label!r}")
 
-    if int(match.group(1)) != week:
+    if match and int(match.group(1)) != week:
         raise StaleMenuError(
             f"Menu week={match.group(1)}, current week={week}"
         )
@@ -137,8 +146,14 @@ def validate_menu_week(restaurant: dict, today: date | None = None) -> str:
     if range_dates is None and (
         not populated_days or not populated_days.issubset(explicit_days)
     ):
+        if allow_undated:
+            # Lähteen ilmoittamat päivämäärät ja viikkonumerot on jo
+            # tarkastettu. Ajankohtaa ei kuitenkaan väitetä vahvistetuksi.
+            return None
+
         raise UnverifiedMenuError(
             "Menu dates are missing or incomplete"
         )
 
     return monday.isoformat()
+
