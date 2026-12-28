@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 
 from bs4 import BeautifulSoup, Tag
+from bs4.element import NavigableString
 
 from common.http_client import create_session, get
+from common.menu_validation import (
+    DATE_RANGE_RE, WEEK_RE, WEEKDAY_KEYS, StaleMenuError, UnverifiedMenuError,
+    monday_of, today_in_finland, verify_date_range,
+)
 
 
 URL = "https://beefandgrill.fi/"
@@ -19,6 +23,12 @@ DAY_MAP = {
     "torstai": "thursday",
     "perjantai": "friday",
 }
+
+DAY_TITLE_RE = re.compile(
+    r"^(maanantai|tiistai|keskiviikko|torstai|perjantai)"
+    r"(?:\s+(\d{1,2})\.(\d{1,2})\.(\d{4})?)?$",
+    re.IGNORECASE,
+)
 
 PRICE_RE = re.compile(
     r"(?P<price>\d+[,.]\d{2})\s*€?"
@@ -58,7 +68,11 @@ def find_lunch_heading(
                 " ",
                 strip=True
             )
-        ).casefold() == "lounas":
+        ).casefold() == "lounas" or re.match(
+            r"^lounas(?:\s*[:|–-]|\s+(?:viikko|\d))",
+            clean(heading.get_text(" ", strip=True)),
+            re.IGNORECASE,
+        ):
             return heading
 
     raise ValueError(
@@ -241,12 +255,11 @@ def parse_lunch(
         ):
             break
 
-        if title_lower not in DAY_MAP:
+        day_match = DAY_TITLE_RE.fullmatch(title)
+        if not day_match:
             continue
 
-        day_key = DAY_MAP[
-            title_lower
-        ]
+        day_key = DAY_MAP[day_match.group(1).casefold()]
 
         meals = parse_day(
             heading
@@ -283,50 +296,88 @@ def parse_lunch(
     return days
 
 
-def create_week_label() -> str:
+def extract_source_week(
+    html: str,
+    today: date | None = None,
+) -> tuple[str, dict]:
+    """Varmista ajankohta vain lounasosion omista päivämääristä.
 
-    today = datetime.now(
-        ZoneInfo("Europe/Helsinki")
-    ).date()
+    Sivun yleiset aukioloajat, HTTP Last-Modified ja hakupäivä eivät
+    osoita, mille viikolle ruokalista kuuluu.
+    """
+    today = today or today_in_finland()
+    soup = BeautifulSoup(html, "html.parser")
+    lunch_heading = find_lunch_heading(soup)
 
-    monday = (
-        today
-        - timedelta(
-            days=today.weekday()
-        )
-    )
+    # Luetaan otsikko ja lounasosion alku ennen ensimmäistä päiväotsikkoa.
+    # Ei lueta muualla sivulla olevia juhlapyhien aukioloaikoja.
+    intro = [lunch_heading.get_text(" ", strip=True)]
+    for element in lunch_heading.next_elements:
+        if isinstance(element, Tag) and element.name in {"h1", "h2"}:
+            break
+        if (
+            isinstance(element, NavigableString)
+            and element.parent.name not in {"script", "style", "noscript"}
+            and element.parent is not lunch_heading
+        ):
+            intro.append(str(element))
 
-    friday = (
-        monday
-        + timedelta(days=4)
-    )
+    intro_text = clean(" ".join(intro))
+    week_match = WEEK_RE.search(intro_text)
+    current_week = today.isocalendar().week
 
-    week = monday.isocalendar().week
-
-    if (
-        monday.month == friday.month
-        and monday.year == friday.year
-    ):
-        date_range = (
-            f"{monday.day}.-"
-            f"{friday.day}."
-            f"{friday.month}."
-            f"{friday.year}"
-        )
-
-    else:
-        date_range = (
-            f"{monday.day}."
-            f"{monday.month}."
-            "-"
-            f"{friday.day}."
-            f"{friday.month}."
-            f"{friday.year}"
+    if week_match and int(week_match.group(1)) != current_week:
+        raise StaleMenuError(
+            f"Beef & Grill: source week {week_match.group(1)}, "
+            f"current week {current_week}"
         )
 
-    return (
-        f"VIIKKO {week} | "
-        f"{date_range}"
+    range_match = DATE_RANGE_RE.search(intro_text)
+    period = verify_date_range(intro_text, today) if range_match else None
+
+    # Mahdolliset päivämäärät päiväotsikoissa ovat myös lähdetietoa.
+    dates = {}
+    monday = monday_of(today)
+    for heading in lunch_heading.find_all_next(["h1", "h2"]):
+        title = clean(heading.get_text(" ", strip=True))
+        if heading.name == "h1":
+            break
+        match = DAY_TITLE_RE.fullmatch(title)
+        if not match or not match.group(2):
+            continue
+
+        key = DAY_MAP[match.group(1).casefold()]
+        expected = monday + timedelta(days=WEEKDAY_KEYS.index(key))
+        day, month, year = match.group(2, 3, 4)
+
+        if (
+            expected.day != int(day)
+            or expected.month != int(month)
+            or (year is not None and expected.year != int(year))
+        ):
+            raise StaleMenuError(
+                f"Beef & Grill: outdated source day: {title}"
+            )
+
+        dates[key] = {"date": expected.isoformat()}
+
+    if period:
+        # Viikkonumero muodostetaan vasta lähteen ajankohdan validoinnin
+        # jälkeen, ei pelkän hakupäivän perusteella.
+        return f"VIIKKO {current_week} | {range_match.group(0)}", dates
+
+    if set(dates) == set(DAY_MAP.values()):
+        friday = monday + timedelta(days=4)
+        return (
+            f"VIIKKO {current_week} | "
+            f"{monday.day}.{monday.month}.{monday.year} - "
+            f"{friday.day}.{friday.month}.{friday.year}",
+            dates,
+        )
+
+    raise UnverifiedMenuError(
+        "Beef & Grill: source menu has no verifiable date range "
+        "or full set of dated weekday headings"
     )
 
 
@@ -362,6 +413,8 @@ def fetch() -> dict:
         errors="replace"
     )
 
+    week, source_dates = extract_source_week(html)
+
     days = parse_lunch(
         html
     )
@@ -389,7 +442,10 @@ def fetch() -> dict:
             "https://beefandgrill.fi/#lunch",
 
         "week":
-            create_week_label(),
+            week,
+
+        "source_updated":
+            response.headers.get("Last-Modified"),
 
         "prices": [
             {
@@ -405,6 +461,7 @@ def fetch() -> dict:
             day: {
                 "start": "10:00",
                 "end": "15:00",
+                **source_dates.get(day, {}),
             }
             for day in DAY_MAP.values()
         },
@@ -426,3 +483,4 @@ if __name__ == "__main__":
             indent=2,
         )
     )
+
