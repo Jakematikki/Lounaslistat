@@ -4,7 +4,7 @@ import importlib
 import json
 import pkgutil
 import time
-
+import re
 
 from datetime import datetime
 from pathlib import Path
@@ -28,7 +28,35 @@ RESTAURANT_ORDER = [
     "Tapiolan Keilahalli",
     "Factory Ainoa",
 ]
+def validate_menu_week(restaurant: dict) -> None:
 
+    current_week = datetime.now(
+        ZoneInfo("Europe/Helsinki")
+    ).isocalendar().week
+
+    week_label = restaurant.get("week") or ""
+
+    match = re.search(
+        r"\bVIIKKO\s+(\d{1,2})\b",
+        week_label,
+        re.IGNORECASE
+    )
+
+    if not match:
+        raise ValueError(
+            f"Cannot determine menu week: {week_label}"
+        )
+
+    menu_week = int(match.group(1))
+
+    if menu_week != current_week:
+        raise ValueError(
+            f"Menu is not valid for current week: "
+            f"menu week={menu_week}, "
+            f"current week={current_week}"
+        )
+
+    print(f"  Menu week validation OK: {menu_week}")
 def validate_restaurant(restaurant: dict) -> None:
 
     if not isinstance(restaurant, dict):
@@ -55,6 +83,9 @@ def validate_restaurant(restaurant: dict) -> None:
 
     if meal_count == 0:
         raise ValueError("No meals found")
+
+    print(f"  Validation OK: {meal_count} meals")
+    validate_menu_week(restaurant)
 
     print(f"  Validation OK: {meal_count} meals")
 
