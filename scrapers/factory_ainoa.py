@@ -288,6 +288,10 @@ def fetch() -> dict:
         "week": week,
         "source_updated": response.headers.get("Last-Modified"),
         "prices": prices,
+        "day_info": {
+            key: {"date": datetime.strptime(value, "%d.%m.%Y").date().isoformat()}
+            for key, value in menu["dates"].items()
+        },
         "days": menu["days"],
     }
 
@@ -298,3 +302,4 @@ if __name__ == "__main__":
     result = fetch()
     print()
     print(json.dumps(result, ensure_ascii=False, indent=2))
+
