@@ -8,7 +8,7 @@ from bs4.element import NavigableString
 
 from common.http_client import create_session, get
 from common.menu_validation import (
-    DATE_RANGE_RE, WEEK_RE, WEEKDAY_KEYS, StaleMenuError, UnverifiedMenuError,
+    DATE_RANGE_RE, WEEK_RE, WEEKDAY_KEYS, StaleMenuError,
     monday_of, today_in_finland, verify_date_range,
 )
 
@@ -299,8 +299,8 @@ def parse_lunch(
 def extract_source_week(
     html: str,
     today: date | None = None,
-) -> tuple[str, dict]:
-    """Varmista ajankohta vain lounasosion omista päivämääristä.
+) -> tuple[str | None, dict]:
+    """Varmista ajankohta vain lounasosion omista päivämääristä, jos niitä on.
 
     Sivun yleiset aukioloajat, HTTP Last-Modified ja hakupäivä eivät
     osoita, mille viikolle ruokalista kuuluu.
@@ -375,10 +375,10 @@ def extract_source_week(
             dates,
         )
 
-    raise UnverifiedMenuError(
-        "Beef & Grill: source menu has no verifiable date range "
-        "or full set of dated weekday headings"
-    )
+    # Toistuva lista: päiväyksen puuttuminen ei ole virhe.
+    # Jos lähde ilmoittaa pelkän viikkonumeron tai osan päivistä,
+    # säilytetään nekin. Väärä viikko tai päivä on jo hylätty yllä.
+    return (f"VIIKKO {current_week}" if week_match else None), dates
 
 
 def fetch() -> dict:
@@ -425,7 +425,7 @@ def fetch() -> dict:
     )
 
     print(
-        "  Beef & Grill weekly parsing succeeded"
+        "  Beef & Grill menu parsing succeeded"
     )
 
     print(
@@ -483,4 +483,5 @@ if __name__ == "__main__":
             indent=2,
         )
     )
+
 
