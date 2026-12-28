@@ -61,7 +61,35 @@ DIET_MAPPING = {
     "K": "K",
 }
 
+def log_response(response):
+    soup = BeautifulSoup(
+        response.text,
+        "html.parser"
+    )
 
+    print("  HTTP diagnostics:")
+    print(f"    Status: {response.status_code}")
+    print(f"    URL: {response.url}")
+    print(f"    Size: {len(response.content)} bytes")
+    print(f"    Content-Type: {response.headers.get('Content-Type')}")
+    print(f"    Encoding: {response.encoding}")
+    print(f"    Cache-Control: {response.headers.get('Cache-Control')}")
+    print(f"    Age: {response.headers.get('Age')}")
+    print(f"    Last-Modified: {response.headers.get('Last-Modified')}")
+    print(f"    Redirects: {[r.url for r in response.history]}")
+
+    print(f"    article.day-card: {len(soup.select('article.day-card'))}")
+    print(f"    .day-card: {len(soup.select('.day-card'))}")
+    print(f"    .day-title: {len(soup.select('.day-title'))}")
+    print(f"    .dish-item: {len(soup.select('.dish-item'))}")
+
+    if not soup.select("article.day-card"):
+        title = soup.title.get_text(strip=True) if soup.title else None
+        print(f"    Page title: {title}")
+
+        preview = soup.get_text(" ", strip=True)
+        print(f"    Page preview: {preview[:1500]}")
+        
 def normalize_line(
     value: str
 ) -> str:
@@ -813,7 +841,7 @@ def fetch() -> dict:
         }
     )
 
-
+    log_response(response)
     (
         days,
         day_info,
@@ -883,26 +911,8 @@ def fetch() -> dict:
 if __name__ == "__main__":
 
     import json
-
+    
     result = fetch()
-    soup = BeautifulSoup(response.content, "html.parser")
-
-    print(f"Status: {response.status_code}")
-    print(f"Final URL: {response.url}")
-    print(f"Content-Type: {response.headers.get('Content-Type')}")
-    print(f"Content length: {len(response.content)}")
-    print(f"Encoding: {response.encoding}")
-    print(f"Page title: {soup.title}")
-    print(f"Redirects: {[r.url for r in response.history]}")
-
-    print(f"article.day-card: {len(soup.select('article.day-card'))}")
-    print(f".day-card: {len(soup.select('.day-card'))}")
-    print(f".dish-item: {len(soup.select('.dish-item'))}")
-
-    if not soup.select("article.day-card"):
-        print(response.text[:3000])
-
-    print()
 
     print(
         json.dumps(
