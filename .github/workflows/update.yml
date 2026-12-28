@@ -49,7 +49,27 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Debug Beef and Grill connectivity
+        run: |
+          echo "=== DNS ==="
+          getent hosts beefandgrill.fi || true
+          getent ahostsv4 beefandgrill.fi || true
+          getent ahostsv6 beefandgrill.fi || true
 
+          echo "=== IPv4 ==="
+          curl -4 -v \
+            --connect-timeout 10 \
+            --max-time 20 \
+            -o /dev/null \
+            https://beefandgrill.fi/ || true
+
+          echo "=== IPv6 ==="
+          curl -6 -v \
+            --connect-timeout 10 \
+            --max-time 20 \
+            -o /dev/null \
+            https://beefandgrill.fi/ || true
+          
       - name: Run lunch scrapers
         run: |
           python main_scraper.py
